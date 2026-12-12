@@ -20,6 +20,10 @@ const schema = new Schema(
     notes: { type: String, default: "", maxlength: 2000 },
     cancelReason: { type: String, maxlength: 500 }, // motif saisi par le patient à l'annulation
     price: Number,
+    // Sur place ou visioconférence (Google Meet)
+    mode: { type: String, enum: ["ON_SITE", "VIDEO"], default: "ON_SITE" },
+    // Lien Meet ajouté par le médecin une fois le rendez-vous accepté
+    meetUrl: { type: String, default: "", maxlength: 200 },
   },
   { timestamps: true }
 );

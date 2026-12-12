@@ -21,6 +21,10 @@ export function toAppointmentDTO(a: WithId<AppointmentDoc>): Appointment {
     status: STATUS_LABEL[a.status],
     notes: a.notes ?? "",
     cancelReason: a.cancelReason ?? undefined,
+    mode: a.mode ?? "ON_SITE",
+    // Le lien n'est exposé que pour une visio acceptée
+    meetUrl:
+      a.mode === "VIDEO" && a.status === "ACCEPTED" && a.meetUrl ? a.meetUrl : undefined,
   };
 }
 

@@ -4,6 +4,7 @@ import DoctorProfile from "@/models/DoctorProfile";
 import { connectDB } from "@/lib/mongodb";
 import { requireUser } from "@/lib/auth";
 import { fail, json, serverError } from "@/lib/http";
+import { identityChanged, isIdentityLocked } from "@/lib/doctor-profile";
 
 /** Récupérer le profil du médecin connecté */
 export async function GET(req: Request) {
@@ -58,6 +59,11 @@ export async function PUT(req: NextRequest) {
 
     if (!profile) {
       return fail(404, "Profil médecin introuvable.");
+    }
+
+    // Spécialité et licence renseignées : plus modifiables
+    if (isIdentityLocked(profile) && identityChanged(profile, specialty, licenseNumber)) {
+      return fail(403, "La spécialité et le numéro de licence ne sont plus modifiables.");
     }
 
     // Mise à jour du document existant

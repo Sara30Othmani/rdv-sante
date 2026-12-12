@@ -5,9 +5,12 @@ import { connectDB } from "@/lib/mongodb";
 import { requireUser } from "@/lib/auth";
 import { fail, isDuplicateKey, json, serverError } from "@/lib/http";
 import { toAppointmentDTO } from "@/lib/dto";
+import { patientCanEdit } from "@/lib/appointment-rules";
 import {
   STATUS_CODE,
   isISODate,
+  isMeetUrl,
+  isMode,
   isTime,
   type AppointmentStatus,
   type AppointmentStatusCode,
@@ -21,6 +24,8 @@ type Body = {
   status?: AppointmentStatus;
   notes?: string;
   cancelReason?: string;
+  mode?: string;
+  meetUrl?: string;
 };
 
 // Transitions autorisées pour le médecin
@@ -58,8 +63,10 @@ export async function PATCH(
 
     if (user.role === "PATIENT") {
       if (!["PENDING", "ACCEPTED"].includes(appt.status))
-        return fail(409, "Ce rendez-vous est clôturé.");
+        return fail(409, "Ce rendez-vous est clôturé : ni modification ni annulation possible.");
       if (body.notes !== undefined) return fail(403, "Les notes sont réservées au médecin.");
+      if (body.meetUrl !== undefined)
+        return fail(403, "Le lien de visioconférence est géré par le médecin.");
 
       if (requested) {
         if (requested !== "CANCELLED")
@@ -69,6 +76,14 @@ export async function PATCH(
         appt.status = "CANCELLED";
         if (why) appt.cancelReason = why;
       } else {
+        // Accepté : plus de modification, seulement l'annulation
+        if (!patientCanEdit(appt.status))
+          return fail(
+            409,
+            "Un rendez-vous accepté ne peut plus être modifié : vous pouvez seulement l'annuler."
+          );
+        if (body.mode !== undefined && !isMode(body.mode))
+          return fail(400, "Type de rendez-vous invalide (sur place ou visioconférence).");
         const date = body.date ?? appt.date;
         const time = body.time ?? appt.time;
         const reason = (body.reason ?? appt.reason).trim();
@@ -86,6 +101,7 @@ export async function PATCH(
           // Si le RDV était accepté, le déplacer le fait repasser En attente de validation
           if (appt.status === "ACCEPTED") appt.status = "PENDING";
         }
+        if (body.mode !== undefined) appt.mode = body.mode as "ON_SITE" | "VIDEO";
         appt.date = date;
         appt.time = time;
         appt.reason = reason;
@@ -98,6 +114,16 @@ export async function PATCH(
         if (!DOCTOR_TRANSITIONS[appt.status].includes(requested))
           return fail(409, "Changement de statut impossible depuis l'état actuel.");
         appt.status = requested;
+      }
+      if (body.meetUrl !== undefined) {
+        if (typeof body.meetUrl !== "string") return fail(400, "Lien invalide.");
+        const url = body.meetUrl.trim();
+        if (appt.mode !== "VIDEO") return fail(409, "Ce rendez-vous est sur place.");
+        if (appt.status !== "ACCEPTED")
+          return fail(409, "Le lien se renseigne une fois le rendez-vous accepté.");
+        if (url !== "" && !isMeetUrl(url))
+          return fail(400, "Lien Google Meet invalide (ex. https://meet.google.com/abc-defg-hij).");
+        appt.meetUrl = url; // vide = supprime le lien
       }
       if (body.notes !== undefined) {
         if (!["ACCEPTED", "DONE"].includes(appt.status))

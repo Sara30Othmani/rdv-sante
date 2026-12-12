@@ -63,6 +63,8 @@ export type Appointment = {
   status: AppointmentStatus;
   notes: string;
   cancelReason?: string; // motif d'annulation saisi par le patient
+  mode: AppointmentMode; // sur place ou visioconférence
+  meetUrl?: string; // lien Google Meet (visio acceptée uniquement)
 };
 
 export type NewAppointment = {
@@ -70,7 +72,19 @@ export type NewAppointment = {
   date: string;
   time: string;
   reason: string;
+  mode?: AppointmentMode; // défaut : sur place
 };
+
+export type AppointmentMode = "ON_SITE" | "VIDEO";
+export const APPOINTMENT_MODES: AppointmentMode[] = ["ON_SITE", "VIDEO"];
+export const isMode = (v: unknown): v is AppointmentMode =>
+  typeof v === "string" && (APPOINTMENT_MODES as string[]).includes(v);
+
+/** Lien Google Meet : https://meet.google.com/abc-defg-hij (ou /lookup/<id>). */
+export const isMeetUrl = (v: unknown): v is string =>
+  typeof v === "string" &&
+  v.length <= 200 &&
+  /^https:\/\/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3}|lookup\/[A-Za-z0-9_-]+)(\?[^\s]*)?$/.test(v);
 
 /** Médecin tel que l'API le renvoie (liste de la page d'accueil patient). */
 export type Doctor = {

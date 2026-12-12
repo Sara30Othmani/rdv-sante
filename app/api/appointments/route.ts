@@ -6,7 +6,7 @@ import { connectDB } from "@/lib/mongodb";
 import { requireUser } from "@/lib/auth";
 import { fail, isDuplicateKey, json, serverError } from "@/lib/http";
 import { toAppointmentDTO } from "@/lib/dto";
-import { isISODate, isTime, type NewAppointment } from "@/lib/appointments";
+import { isISODate, isMode, isTime, type NewAppointment } from "@/lib/appointments";
 import { getScheduleOf, slotsForDate } from "@/lib/schedule";
 
 /** Patient : ses rendez-vous. Médecin : ceux pris chez lui. */
@@ -42,6 +42,8 @@ export async function POST(req: Request) {
     if (!isTime(body.time)) return fail(400, "Heure invalide.");
     if (reason.length < 5 || reason.length > 500)
       return fail(400, "Le motif doit contenir entre 5 et 500 caractères.");
+    if (body.mode !== undefined && !isMode(body.mode))
+      return fail(400, "Type de rendez-vous invalide (sur place ou visioconférence).");
 
     // Tolérance d'un jour pour les écarts de fuseau horaire
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
@@ -68,6 +70,7 @@ export async function POST(req: Request) {
         date: body.date,
         time: body.time,
         reason,
+        mode: body.mode ?? "ON_SITE",
         price: profile.price,
       });
       return json(toAppointmentDTO(created.toObject()), 201);
